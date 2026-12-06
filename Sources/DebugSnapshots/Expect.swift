@@ -388,12 +388,13 @@ private func _collectSnapshotObjects(
   visited: inout Set<ObjectIdentifier>
 ) {
   if type(of: value) is AnyClass {
-    guard visited.insert(ObjectIdentifier(value as AnyObject)).inserted else { return }
-  }
-  if let object = value as? any _DebugSnapshotObject,
-    let identifier = object._originIdentifier
-  {
-    objects[identifier] = object
+    guard
+      let object = value as? any _DebugSnapshotObject,
+      visited.insert(ObjectIdentifier(object)).inserted
+    else { return }
+    if let identifier = object._originIdentifier {
+      objects[identifier] = object
+    }
   }
   for (_, child) in _snapshotMirror(value).children {
     _collectSnapshotObjects(from: child, into: &objects, visited: &visited)
@@ -418,7 +419,10 @@ private func _setDiffTargets(
     object._diffSnapshot = target
   }
   if type(of: value) is AnyClass {
-    guard visited.insert(ObjectIdentifier(value as AnyObject)).inserted else { return }
+    guard
+      let object,
+      visited.insert(ObjectIdentifier(object)).inserted
+    else { return }
   }
   let other = object != nil ? target : other
   let otherChildren = other.map { Array(_snapshotMirror($0).children) }
