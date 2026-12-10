@@ -53,12 +53,47 @@ public struct DebugSnapshotOptions: Sendable {
 /// private var task: Task<Void, Never>?
 /// ```
 ///
-/// > Note: The corresponding debug snapshot property preserves the tracked property's access level,
-/// > so an internal property remains available to `@testable` imports, and a private property
-/// > participates in change logging.
+/// A property that is less visible than its enclosing type is exposed in the debug snapshot as
+/// `internal`, so it can be asserted against from a `@testable` import. Public properties remain
+/// public. To choose a different access level, use ``DebugSnapshotTracked(_:)``.
 @attached(peer)
 public macro DebugSnapshotTracked() =
   #externalMacro(module: "DebugSnapshotsMacros", type: "DebugSnapshotTrackedMacro")
+
+/// Tells `@DebugSnapshot` to track a property at a given access level in its debug snapshot.
+///
+/// By default, ``DebugSnapshotTracked()`` exposes properties that are less visible than their
+/// enclosing type as `internal` snapshot properties. Use this macro to pick a different access
+/// level.
+///
+/// For example, a private property of a public type can be exposed publicly to snapshot tests that
+/// do not use `@testable` imports:
+///
+/// ```swift
+/// @DebugSnapshotTracked(.public)
+/// private var query = ""
+/// ```
+///
+/// Or a property whose type is private can be tracked for change logging only:
+///
+/// ```swift
+/// @DebugSnapshotTracked(.fileprivate)
+/// private var cache: Cache
+/// ```
+@attached(peer)
+public macro DebugSnapshotTracked(_ accessLevel: DebugSnapshotAccessLevel) =
+  #externalMacro(module: "DebugSnapshotsMacros", type: "DebugSnapshotTrackedMacro")
+
+/// The access level of a property in a debug snapshot.
+///
+/// See ``DebugSnapshotTracked(_:)`` for more information.
+public enum DebugSnapshotAccessLevel: Sendable {
+  case `private`
+  case `fileprivate`
+  case `internal`
+  case `package`
+  case `public`
+}
 
 /// Tells `@DebugSnapshot` to ignore a property.
 ///

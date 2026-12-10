@@ -183,14 +183,14 @@
           }
 
           public struct DebugSnapshotValue {
-            fileprivate var count: Int
+            internal var count: Int
           }
 
           public final class DebugSnapshot: DebugSnapshots._DebugSnapshotObject, DebugSnapshots.DebugSnapshotConvertible {
             public var _snapshot: DebugSnapshotValue
             public var _originIdentifier: ObjectIdentifier?
             public var _diffSnapshot: (any DebugSnapshots._DebugSnapshotObject)?
-            fileprivate init(count: Int) {
+            internal init(count: Int) {
               self._snapshot = DebugSnapshotValue(count: count)
             }
             public static func _debugSnapshot(_ value: DebugSnapshot, visitor: inout DebugSnapshots._DebugSnapshotVisitor) -> DebugSnapshot {
@@ -216,6 +216,218 @@
         }
 
         extension FeatureModel: DebugSnapshots.DebugSnapshotConvertible {
+        }
+        """
+      }
+    }
+
+    @Test func trackedPropertyExplicitAccessLevel() {
+      assertMacro {
+        """
+        @DebugSnapshot
+        public struct Feature {
+          @DebugSnapshotTracked(.public) private var query = ""
+          @DebugSnapshotTracked(DebugSnapshots.DebugSnapshotAccessLevel.package) private var page = 0
+          @DebugSnapshotTracked(.fileprivate) private var cache = Cache()
+          @DebugSnapshotTracked(.private) private var token: Token
+        }
+        """
+      } expansion: {
+        """
+        public struct Feature {
+          @DebugSnapshotTracked(.public) private var query = ""
+          @DebugSnapshotTracked(DebugSnapshots.DebugSnapshotAccessLevel.package) private var page = 0
+          @DebugSnapshotTracked(.fileprivate) private var cache = Cache()
+          @DebugSnapshotTracked(.private) private var token: Token
+
+          public struct DebugSnapshot: CustomReflectable, DebugSnapshots.DebugSnapshotConvertible {
+            @DebugSnapshots._Snap public var query = DebugSnapshots._snapshotDefault("")
+            @DebugSnapshots._Snap package var page = DebugSnapshots._snapshotDefault(0)
+            @DebugSnapshots._Snap fileprivate var cache = DebugSnapshots._snapshotDefault(Cache())
+            @DebugSnapshots._Snap fileprivate var token = DebugSnapshots._snapshotType((Token).self)
+            public var customMirror: Mirror {
+              Mirror(self, children: ["query": query as Any, "page": page as Any, "cache": cache as Any, "token": token as Any], displayStyle: .struct)
+            }
+            public static func _debugSnapshot(_ value: DebugSnapshot, visitor: inout DebugSnapshots._DebugSnapshotVisitor) -> DebugSnapshot {
+              var snapshot = value
+              snapshot.query = DebugSnapshots._debugSnapshot(value.query, visitor: &visitor)
+              snapshot.page = DebugSnapshots._debugSnapshot(value.page, visitor: &visitor)
+              snapshot.cache = DebugSnapshots._debugSnapshot(value.cache, visitor: &visitor)
+              snapshot.token = DebugSnapshots._debugSnapshot(value.token, visitor: &visitor)
+              return snapshot
+            }
+          }
+
+          public static func _debugSnapshot(_ value: Feature, visitor: inout DebugSnapshots._DebugSnapshotVisitor) -> DebugSnapshot {
+            var snapshot = DebugSnapshot()
+            snapshot.query = DebugSnapshots._debugSnapshot(value.query, visitor: &visitor)
+            snapshot.page = DebugSnapshots._debugSnapshot(value.page, visitor: &visitor)
+            snapshot.cache = DebugSnapshots._debugSnapshot(value.cache, visitor: &visitor)
+            snapshot.token = DebugSnapshots._debugSnapshot(value.token, visitor: &visitor)
+            return snapshot
+          }
+        }
+
+        extension Feature: DebugSnapshots.DebugSnapshotConvertible {
+        }
+        """
+      }
+    }
+
+    @Test func trackedPropertyNestedFileprivateType() {
+      assertMacro {
+        """
+        @DebugSnapshot
+        public final class FeatureModel {
+          @DebugSnapshotTracked private var filter: Filter
+          @DebugSnapshotTracked private var filters: [FeatureModel.Filter] = []
+          @DebugSnapshotTracked private var sort = Sort.ascending
+          @DebugSnapshotTracked(.internal) private var explicitSort = Sort.ascending
+
+          init(filter: Filter) {
+            self.filter = filter
+          }
+
+          fileprivate struct Filter {}
+          fileprivate enum Sort {
+            case ascending
+          }
+        }
+        """
+      } expansion: {
+        #"""
+        public final class FeatureModel {
+          @DebugSnapshotTracked private var filter: Filter
+          @DebugSnapshotTracked private var filters: [FeatureModel.Filter] = []
+          @DebugSnapshotTracked private var sort = Sort.ascending
+          @DebugSnapshotTracked(.internal) private var explicitSort = Sort.ascending
+
+          init(filter: Filter) {
+            self.filter = filter
+          }
+
+          fileprivate struct Filter {}
+          fileprivate enum Sort {
+            case ascending
+          }
+
+          public struct DebugSnapshotValue {
+            fileprivate var filter: Filter
+            fileprivate var filters: [FeatureModel.Filter] = []
+            fileprivate var sort: _$DebugSnapshotWitness.Fileprivate.sort = Sort.ascending
+            internal var explicitSort: _$DebugSnapshotWitness.Internal.explicitSort = Sort.ascending
+          }
+
+          public final class DebugSnapshot: DebugSnapshots._DebugSnapshotObject, DebugSnapshots.DebugSnapshotConvertible {
+            public var _snapshot: DebugSnapshotValue
+            public var _originIdentifier: ObjectIdentifier?
+            public var _diffSnapshot: (any DebugSnapshots._DebugSnapshotObject)?
+            fileprivate init(filter: Filter, filters: [FeatureModel.Filter] = [], sort: _$DebugSnapshotWitness.Fileprivate.sort = Sort.ascending, explicitSort: _$DebugSnapshotWitness.Internal.explicitSort = Sort.ascending) {
+              self._snapshot = DebugSnapshotValue(filter: filter, filters: filters, sort: sort, explicitSort: explicitSort)
+            }
+            public static func _debugSnapshot(_ value: DebugSnapshot, visitor: inout DebugSnapshots._DebugSnapshotVisitor) -> DebugSnapshot {
+              if let existing: DebugSnapshot = visitor.lookup(value) {
+                return existing
+              }
+              let snapshot = DebugSnapshot(filter: value.filter, filters: value.filters, sort: value.sort, explicitSort: value.explicitSort)
+              snapshot._originIdentifier = value._originIdentifier
+              visitor.register(value, snapshot: snapshot)
+              return snapshot
+            }
+          }
+
+          public static func _debugSnapshot(_ value: FeatureModel, visitor: inout DebugSnapshots._DebugSnapshotVisitor) -> DebugSnapshot {
+            if let existing: DebugSnapshot = visitor.lookup(value) {
+              return existing
+            }
+            let snapshot = DebugSnapshot(filter: value.filter, filters: value.filters, sort: value.sort, explicitSort: value.explicitSort)
+            snapshot._originIdentifier = ObjectIdentifier(value)
+            visitor.register(value, snapshot: snapshot)
+            return snapshot
+          }
+
+          public enum _$DebugSnapshotWitness {
+            fileprivate protocol FileprivateTypes {
+              associatedtype sort
+              static var sortType: sort.Type {
+                get
+              }
+            }
+            fileprivate enum Fileprivate: FileprivateTypes {
+              fileprivate static let sortType = DebugSnapshots._memberType(\FeatureModel.sort)
+            }
+            internal protocol InternalTypes {
+              associatedtype explicitSort
+              static var explicitSortType: explicitSort.Type {
+                get
+              }
+            }
+            internal enum Internal: InternalTypes {
+              internal static let explicitSortType = DebugSnapshots._memberType(\FeatureModel.explicitSort)
+            }
+          }
+        }
+
+        extension FeatureModel: DebugSnapshots.DebugSnapshotConvertible {
+        }
+        """#
+      }
+    }
+
+    @Test func trackedPropertyNestedPrivateType() {
+      assertMacro {
+        """
+        @DebugSnapshot
+        public struct Feature {
+          @DebugSnapshotTracked private var filter: Filter?
+          private struct Filter {}
+        }
+        """
+      } diagnostics: {
+        """
+        @DebugSnapshot
+        public struct Feature {
+          @DebugSnapshotTracked private var filter: Filter?
+                                                    ┬──────
+                                                    ╰─ 🛑 'filter' cannot be tracked because its type uses private type 'Filter'
+                                                       ✏️ Make 'Filter' fileprivate
+          private struct Filter {}
+        }
+        """
+      } fixes: {
+        """
+        @DebugSnapshot
+        public struct Feature {
+          @DebugSnapshotTracked private var filter: Filter?
+          fileprivate struct Filter {}
+        }
+        """
+      } expansion: {
+        """
+        public struct Feature {
+          @DebugSnapshotTracked private var filter: Filter?
+          fileprivate struct Filter {}
+
+          public struct DebugSnapshot: CustomReflectable, DebugSnapshots.DebugSnapshotConvertible {
+            @DebugSnapshots._Snap fileprivate var filter = DebugSnapshots._snapshotDefault(nil as Filter?)
+            public var customMirror: Mirror {
+              Mirror(self, children: ["filter": filter as Any], displayStyle: .struct)
+            }
+            public static func _debugSnapshot(_ value: DebugSnapshot, visitor: inout DebugSnapshots._DebugSnapshotVisitor) -> DebugSnapshot {
+              var snapshot = value
+              snapshot.filter = DebugSnapshots._debugSnapshot(value.filter, visitor: &visitor)
+              return snapshot
+            }
+          }
+
+          public static func _debugSnapshot(_ value: Feature, visitor: inout DebugSnapshots._DebugSnapshotVisitor) -> DebugSnapshot {
+            var snapshot = DebugSnapshot()
+            snapshot.filter = DebugSnapshots._debugSnapshot(value.filter, visitor: &visitor)
+            return snapshot
+          }
+        }
+
+        extension Feature: DebugSnapshots.DebugSnapshotConvertible {
         }
         """
       }
@@ -848,14 +1060,14 @@
           }
 
           public struct DebugSnapshotValue {
-            fileprivate var child: Child.DebugSnapshot
+            internal var child: Child.DebugSnapshot
           }
 
           public final class DebugSnapshot: DebugSnapshots._DebugSnapshotObject, DebugSnapshots.DebugSnapshotConvertible {
             public var _snapshot: DebugSnapshotValue
             public var _originIdentifier: ObjectIdentifier?
             public var _diffSnapshot: (any DebugSnapshots._DebugSnapshotObject)?
-            fileprivate init(child: Child.DebugSnapshot) {
+            internal init(child: Child.DebugSnapshot) {
               self._snapshot = DebugSnapshotValue(child: child)
             }
             public static func _debugSnapshot(_ value: DebugSnapshot, visitor: inout DebugSnapshots._DebugSnapshotVisitor) -> DebugSnapshot {
