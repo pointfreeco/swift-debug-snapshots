@@ -389,8 +389,8 @@
         public struct Feature {
           @DebugSnapshotTracked private var filter: Filter?
                                                     ┬──────
-                                                    ╰─ 🛑 'filter' cannot be tracked because its type uses private type 'Filter'
-                                                       ✏️ Make 'Filter' fileprivate
+                                                    ╰─ 🛑 'filter' cannot be tracked because 'Filter' is 'private'
+                                                       ✏️ Change 'Filter' to 'fileprivate'
           private struct Filter {}
         }
         """

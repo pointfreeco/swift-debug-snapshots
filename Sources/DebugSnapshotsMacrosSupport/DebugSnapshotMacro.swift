@@ -1491,10 +1491,10 @@ private func diagnosePrivateType(
     Diagnostic(
       node: node,
       message: MacroExpansionErrorMessage(
-        "'\(propertyName)' cannot be tracked because its type uses private type '\(type.name)'"
+        "'\(propertyName)' cannot be tracked because '\(type.name)' is 'private'"
       ),
       fixIt: FixIt(
-        message: MacroExpansionFixItMessage("Make '\(type.name)' fileprivate"),
+        message: MacroExpansionFixItMessage("Change '\(type.name)' to 'fileprivate'"),
         changes: [
           .replace(
             oldNode: Syntax(type.modifier),
