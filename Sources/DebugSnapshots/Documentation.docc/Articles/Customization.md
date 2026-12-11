@@ -72,6 +72,21 @@ You can also track private, encapsulated properties without broadening their acc
 This property is now testable, even exhaustively so, despite being inaccessible outside of the type
 it is defined on.
 
+The snapshot exposes this property as `internal`, so it can be asserted against from a test target
+that uses `@testable import`. To choose a different access level, pass one to
+``DebugSnapshotTracked(_:)``. For example, to expose the property publicly to tests that do not use
+`@testable import`:
+
+```swift
+@DebugSnapshotTracked(.public) private var isStale = false
+```
+
+Or, to track a property whose type is file-private, for change logging only:
+
+```swift
+@DebugSnapshotTracked(.fileprivate) private var cache: Cache
+```
+
 ## Explicitly ignoring properties
 
 To ignore a property that would otherwise be tracked, apply the ``DebugSnapshotIgnored()``

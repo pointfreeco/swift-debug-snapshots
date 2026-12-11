@@ -1103,7 +1103,8 @@ private struct ModelDecl {
     witnessedProperties: inout [WitnessedProperty],
     debugSnapshotAttribute: (DeclSyntax) -> DebugSnapshotAttribute?
   ) -> [ModelDecl.Property] {
-    declaration.memberBlock.members.compactMap { member -> [ModelDecl.Property]? in
+    let privateTypes = nestedPrivateTypes(in: declaration)
+    return declaration.memberBlock.members.compactMap { member -> [ModelDecl.Property]? in
       guard
         let variable = member.decl.as(VariableDeclSyntax.self),
         modifiers(of: variable).contains(where: {
@@ -1127,10 +1128,7 @@ private struct ModelDecl {
       else { return nil }
 
       let propertyAccessLevel = accessControl(for: variable).effectiveAccessLevel
-      let snapshotAccessLevel =
-        propertyAccessLevel >= requiredAccess
-        ? AccessLevel.public
-        : max(propertyAccessLevel, .fileprivate)
+      let explicitAccessLevel = trackedAccessLevel(of: variable)
 
       if variable.attributes.hasIgnoredPropertyWrapper,
         !isDebugSnapshotTracked,
@@ -1155,6 +1153,24 @@ private struct ModelDecl {
 
         let typeAnnotation = binding.typeAnnotation?.type
         let defaultValue = binding.initializer?.value
+        let typeSyntax = typeAnnotation.map(Syntax.init) ?? defaultValue.map(Syntax.init)
+        let referencedPrivateTypes = privateTypes.referenced(by: typeSyntax)
+        if let typeSyntax,
+          let privateType = referencedPrivateTypes.first(where: { $0.accessLevel == .private })
+        {
+          diagnosePrivateType(privateType, propertyName: identifier, on: typeSyntax, in: context)
+          return nil
+        }
+        let snapshotAccessLevel: AccessLevel
+        if let explicitAccessLevel {
+          snapshotAccessLevel = max(explicitAccessLevel, .fileprivate)
+        } else if propertyAccessLevel >= requiredAccess {
+          snapshotAccessLevel = .public
+        } else if !referencedPrivateTypes.isEmpty {
+          snapshotAccessLevel = .fileprivate
+        } else {
+          snapshotAccessLevel = max(propertyAccessLevel, .internal)
+        }
         let attribute = debugSnapshotAttribute(DeclSyntax(variable))
         guard attribute != .ignored else { return nil }
         let isDebugSnapshotConvertible =
@@ -1394,6 +1410,88 @@ private func isClosureType(_ type: TypeSyntax) -> Bool {
   return false
 }
 
+private func trackedAccessLevel(of variable: VariableDeclSyntax) -> AccessLevel? {
+  for element in variable.attributes {
+    guard
+      case .attribute(let attribute) = element,
+      attribute.isEquivalent(to: "@DebugSnapshotTracked"),
+      case .argumentList(let arguments) = attribute.arguments,
+      let member = arguments.first?.expression.as(MemberAccessExprSyntax.self)
+    else { continue }
+    return AccessLevel(name: unescaped(member.declName.baseName.text))
+  }
+  return nil
+}
+
+private struct NestedPrivateType {
+  var name: String
+  var accessLevel: AccessLevel
+  var modifier: DeclModifierSyntax
+}
+
+private func nestedPrivateTypes(in declaration: some DeclGroupSyntax) -> [NestedPrivateType] {
+  declaration.memberBlock.members.compactMap { member in
+    switch member.decl.kind {
+    case .structDecl, .classDecl, .enumDecl, .actorDecl, .protocolDecl, .typeAliasDecl:
+      break
+    default:
+      return nil
+    }
+    guard
+      let name = member.decl.asProtocol((any NamedDeclSyntax).self)?.name,
+      let modifiers = member.decl.asProtocol((any WithModifiersSyntax).self)?.modifiers,
+      let modifier = modifiers.first(where: {
+        $0.detail == nil && AccessLevel(name: $0.name.text) != nil
+      }),
+      let accessLevel = AccessLevel(name: modifier.name.text),
+      accessLevel <= .fileprivate
+    else { return nil }
+    return NestedPrivateType(
+      name: unescaped(name.text),
+      accessLevel: accessLevel,
+      modifier: modifier
+    )
+  }
+}
+
+extension [NestedPrivateType] {
+  fileprivate func referenced(by syntax: Syntax?) -> [NestedPrivateType] {
+    guard let syntax, !isEmpty else { return [] }
+    let identifiers = Set(
+      syntax.tokens(viewMode: .sourceAccurate).compactMap { token -> String? in
+        guard case .identifier(let text) = token.tokenKind else { return nil }
+        return unescaped(text)
+      }
+    )
+    return filter { identifiers.contains($0.name) }
+  }
+}
+
+private func diagnosePrivateType(
+  _ type: NestedPrivateType,
+  propertyName: String,
+  on node: Syntax,
+  in context: some MacroExpansionContext
+) {
+  context.diagnose(
+    Diagnostic(
+      node: node,
+      message: MacroExpansionErrorMessage(
+        "'\(propertyName)' cannot be tracked because '\(type.name)' is 'private'"
+      ),
+      fixIt: .replace(
+        message: MacroExpansionFixItMessage("Change '\(type.name)' to 'fileprivate'"),
+        oldNode: type.modifier.name,
+        newNode: type.modifier.name.with(\.tokenKind, .keyword(.fileprivate))
+      )
+    )
+  )
+}
+
+private func unescaped(_ identifier: String) -> String {
+  identifier.filter { $0 != "`" }
+}
+
 private func isClosureInitializer(_ initializer: ExprSyntax) -> Bool {
   initializer.as(ClosureExprSyntax.self) != nil
 }
@@ -1404,6 +1502,17 @@ private enum AccessLevel: Int, CaseIterable, Comparable {
   case `internal`
   case `package`
   case `public`
+
+  init?(name: String) {
+    switch name {
+    case "private": self = .private
+    case "fileprivate": self = .fileprivate
+    case "internal": self = .internal
+    case "package": self = .package
+    case "public": self = .public
+    default: return nil
+    }
+  }
 
   static func < (lhs: Self, rhs: Self) -> Bool {
     lhs.rawValue < rhs.rawValue
